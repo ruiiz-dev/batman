@@ -1,4 +1,5 @@
 import json
+import re
 import sys
 
 import pytest
@@ -12,6 +13,14 @@ from sonar.simulation import Reflector
 
 runner = CliRunner()
 BASE = ["--sound-speed", "343"]
+
+
+@pytest.mark.parametrize("command", [None, "demo", "devices", "diagnose", "calibrate", "ping", "live", "sweep"])
+def test_help_contains_no_spanish_punctuation_or_accents(command):
+    args = [command, "--help"] if command else ["--help"]
+    result = runner.invoke(cli.app, args)
+    assert result.exit_code == 0, result.output
+    assert not re.search(r"[áéíóúÁÉÍÓÚñÑ¿¡]", result.output), result.output
 
 
 @pytest.fixture
@@ -87,13 +96,13 @@ def test_permission_error_is_actionable(fake, tmp_path, monkeypatch):
     fake["scene"] = scene(muted=True)
     result = runner.invoke(cli.app, [*BASE, "ping"])
     assert result.exit_code == 2
-    assert "Cómo resolverlo" in result.output
+    assert "How to fix it" in result.output
 
 
 def test_invalid_config_exits_cleanly(fake):
     result = runner.invoke(cli.app, ["--amplitude", "0.9", "ping"])
     assert result.exit_code == 2
-    assert "tope de seguridad" in result.output
+    assert "safety ceiling" in result.output
 
 
 def test_diagnose_recommends_audible_on_limited_hardware(fake, tmp_path):
@@ -101,7 +110,7 @@ def test_diagnose_recommends_audible_on_limited_hardware(fake, tmp_path):
     result = runner.invoke(cli.app, [*BASE, "diagnose", "--duration", "1", "--plot", str(tmp_path / "r.png")])
     assert result.exit_code == 0, result.output
     assert "audible" in result.output
-    assert "fuera de la respuesta" in result.output
+    assert "outside the hardware response" in result.output
 
 
 def test_sweep_builds_polar_plot(fake, tmp_path, monkeypatch):
@@ -111,8 +120,8 @@ def test_sweep_builds_polar_plot(fake, tmp_path, monkeypatch):
         cli.app, [*BASE, "--pings", "2", "sweep", "--out", str(out)], input="0\n45\nabc\n90\n\n"
     )
     assert result.exit_code == 0, result.output
-    assert "no es un número" in result.output
-    assert "3 ángulos" in result.output
+    assert "is not a number" in result.output
+    assert "3 angles" in result.output
     assert out.exists()
 
 

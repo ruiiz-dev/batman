@@ -58,21 +58,21 @@ def microphone_permission_hint(system: str | None = None) -> str:
     system = system or platform.system()
     if system == "Windows":
         return (
-            "Windows: Configuración → Privacidad y seguridad → Micrófono. Activa "
-            "'Acceso al micrófono' y 'Permitir que las aplicaciones de escritorio accedan "
-            "al micrófono'. Revisa también que el micrófono no esté silenciado en "
-            "Configuración → Sistema → Sonido → Entrada."
+            "Windows: Settings → Privacy & security → Microphone. Turn on "
+            "'Microphone access' and 'Let desktop apps access your microphone'. "
+            "Also check that the microphone is not muted under "
+            "Settings → System → Sound → Input."
         )
     if system == "Darwin":
         return (
-            "macOS: Ajustes del Sistema → Privacidad y seguridad → Micrófono, y habilita tu "
-            "terminal (Terminal, iTerm, VS Code...). Reinicia la terminal después. Si no "
-            "aparece en la lista, ejecuta `tccutil reset Microphone` y vuelve a intentar."
+            "macOS: System Settings → Privacy & Security → Microphone. Enable your "
+            "terminal (Terminal, iTerm, VS Code...), then restart it. If it is absent "
+            "from the list, run `tccutil reset Microphone` and try again."
         )
     if system == "Linux":
         return (
-            "Linux: verifica que la fuente no esté silenciada (`pactl list sources`, "
-            "`pavucontrol`), que tu usuario pertenezca al grupo `audio` y, si usas "
-            "Flatpak/Snap, que la app tenga permiso de micrófono (`snap connect ...:audio-record`)."
+            "Linux: check that the input source is not muted (`pactl list sources`, "
+            "`pavucontrol`), that your user belongs to the `audio` group, and, for "
+            "Flatpak/Snap, that the app has microphone permission (`snap connect ...:audio-record`)."
         )
-    return "Revisa los permisos de micrófono del sistema operativo para esta terminal."
+    return "Check the operating system's microphone permissions for this terminal."

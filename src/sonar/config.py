@@ -142,58 +142,58 @@ class SonarConfig:
     def _validate(self) -> None:
         nyquist = self.fs / 2.0
         if self.fs <= 0:
-            raise ConfigError(f"fs debe ser positivo (recibido {self.fs}).")
+            raise ConfigError(f"fs must be positive (received {self.fs}).")
         if not 0 < self.f_start < self.f_end:
             raise ConfigError(
-                f"Banda inválida: {self.f_start:.0f}–{self.f_end:.0f} Hz.",
-                "Usa 0 < f_start < f_end, por ejemplo 18000–22000.",
+                f"Invalid band: {self.f_start:.0f}–{self.f_end:.0f} Hz.",
+                "Use 0 < f_start < f_end, for example 18000–22000.",
             )
         if self.f_end >= 0.98 * nyquist:
             raise ConfigError(
-                f"f_end={self.f_end:.0f} Hz está demasiado cerca de Nyquist ({nyquist:.0f} Hz).",
-                "Baja f_end o sube fs (p. ej. 48000 o 96000 si el hardware lo soporta).",
+                f"f_end={self.f_end:.0f} Hz is too close to Nyquist ({nyquist:.0f} Hz).",
+                "Lower f_end or raise fs (e.g. 48000 or 96000 if supported by the hardware).",
             )
         if self.window not in ("tukey", "hann"):
-            raise ConfigError(f"Ventana desconocida: {self.window!r}.", "Usa 'tukey' o 'hann'.")
+            raise ConfigError(f"Unknown window: {self.window!r}.", "Use 'tukey' or 'hann'.")
         if not 0.0 <= self.tukey_alpha <= 1.0:
-            raise ConfigError("tukey_alpha debe estar en [0, 1].")
+            raise ConfigError("tukey_alpha must be in [0, 1].")
         if self.chirp_duration <= 0 or self.chirp_samples < 16:
-            raise ConfigError("chirp_duration es demasiado corto para fs.")
+            raise ConfigError("chirp_duration is too short for fs.")
         if self.n_pings < 1:
-            raise ConfigError("n_pings debe ser ≥ 1.")
+            raise ConfigError("n_pings must be ≥ 1.")
         if self.max_slip_samples < 0:
-            raise ConfigError("max_slip_samples no puede ser negativo.")
+            raise ConfigError("max_slip_samples cannot be negative.")
         if self.warmup_pings < 0:
-            raise ConfigError("warmup_pings no puede ser negativo.")
+            raise ConfigError("warmup_pings cannot be negative.")
         if self.pre_silence_samples < 2 * self.chirp_samples:
             raise ConfigError(
-                "pre_silence debe durar al menos dos chirps (se usa para estimar el ruido)."
+                "pre_silence must last at least two chirps (it is used to estimate noise)."
             )
         if self.latency_margin < 0:
-            raise ConfigError("latency_margin no puede ser negativo.")
+            raise ConfigError("latency_margin cannot be negative.")
         if self.speed_of_sound <= 0:
-            raise ConfigError("La velocidad del sonido debe ser positiva.")
+            raise ConfigError("The speed of sound must be positive.")
         if self.direct_path_m < 0:
-            raise ConfigError("direct_path_m no puede ser negativo.")
+            raise ConfigError("direct_path_m cannot be negative.")
         if not 0 < self.max_amplitude <= ABSOLUTE_MAX_AMPLITUDE:
-            raise ConfigError(f"max_amplitude debe estar en (0, {ABSOLUTE_MAX_AMPLITUDE}].")
+            raise ConfigError(f"max_amplitude must be in (0, {ABSOLUTE_MAX_AMPLITUDE}].")
         if not 0 < self.amplitude <= self.max_amplitude:
             raise ConfigError(
-                f"amplitude={self.amplitude} excede el tope de seguridad max_amplitude="
+                f"amplitude={self.amplitude} exceeds the safety ceiling max_amplitude="
                 f"{self.max_amplitude}.",
-                "Baja --amplitude o, si sabes lo que haces, sube --max-amplitude "
-                "(el casi-ultrasonido fuerte molesta a mascotas y puede dañar tweeters).",
+                "Lower --amplitude or, if you understand the risk, raise --max-amplitude "
+                "(loud near ultrasound bothers pets and can damage tweeters).",
             )
         if not 0 <= self.min_range < self.max_range:
-            raise ConfigError("Se requiere 0 ≤ min_range < max_range.")
+            raise ConfigError("0 ≤ min_range < max_range is required.")
         needed = self.guard_samples + self.range_to_samples(self.max_range) + self.chirp_samples
         if needed >= self.frame_samples:
             raise ConfigError(
-                f"ping_interval={self.ping_interval * 1e3:.0f} ms es demasiado corto para "
+                f"ping_interval={self.ping_interval * 1e3:.0f} ms is too short for "
                 f"max_range={self.max_range} m.",
-                f"Usa ping_interval ≥ {needed / self.fs * 1e3:.0f} ms o reduce max_range.",
+                f"Use ping_interval ≥ {needed / self.fs * 1e3:.0f} ms or reduce max_range.",
             )
         if self.n_echoes < 1:
-            raise ConfigError("n_echoes debe ser ≥ 1.")
+            raise ConfigError("n_echoes must be ≥ 1.")
         if not 0 < self.clip_level <= 1:
-            raise ConfigError("clip_level debe estar en (0, 1].")
+            raise ConfigError("clip_level must be in (0, 1].")

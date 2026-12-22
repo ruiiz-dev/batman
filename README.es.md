@@ -23,7 +23,7 @@ mide distancias a superficies por el tiempo de vuelo del eco.
 
 | Prueba | Resultado |
 | --- | --- |
-| Objeto frente al sonar | ![A-scan con objeto](docs/img/ascan_objeto.png) |
+| Objeto a 50 cm: pico de 0.47 m no confiable, coincide con clutter y no demuestra detección | ![A-scan con pico de clutter, no detección confirmada del objeto](docs/img/ascan_objeto.png) |
 | Sin objeto | ![A-scan sin objeto](docs/img/ascan_vacio.png) |
 | Cuarto vacío | ![A-scan del cuarto vacío](docs/img/ascan_cuarto_vacio.png) |
 | 30 cm contra 80 cm | ![A-scan a 30 y 80 cm](docs/img/ascan_30_vs_80.png) |
@@ -62,7 +62,11 @@ parabólica del pico.
 
 Requiere Python ≥ 3.11 y [uv](https://docs.astral.sh/uv/).
 
+La interfaz del programa (ayuda, mensajes y gráficas) está en inglés.
+
 ```bash
+git clone https://github.com/ruiiz-dev/batman.git
+cd batman
 uv sync                 # crea .venv con dependencias + grupo dev (pytest, hypothesis)
 uv run sonar --help
 ```
@@ -158,7 +162,7 @@ más fuerte).
 
 ## Errores y cómo se reportan
 
-Cada error se muestra con un mensaje y un **"Cómo resolverlo"** (código de salida 2):
+Cada error se muestra con un mensaje y un **"How to fix it"** (código de salida 2):
 
 | Situación | Detección |
 |---|---|
@@ -215,5 +219,6 @@ El dominio (`signal`, `processing`, `detection`, `diagnostics`) no hace I/O de a
 - Los parlantes/micrófonos de laptop no están especificados sobre 20 kHz; la respuesta varía mucho
   entre modelos. `diagnose` existe por eso.
 - Superficies pequeñas o blandas devuelven ecos débiles; las paredes y puertas funcionan mejor.
+- Los ecos débiles cerca del camino directo (aproximadamente a menos de 0.6 m) pueden quedar ocultos y producir una distancia falsa si no se ejecutó antes `sonar calibrate`.
 - La sustracción de fondo asume escena estática: mover el equipo o cambios de temperatura grandes
   dejan residuos; recalibra.

@@ -129,17 +129,17 @@ def check_recording(recording: FloatArray, cfg: SonarConfig) -> None:
     """Reject recordings that cannot be trusted: digital silence or ADC clipping."""
     if recording.size == 0 or not np.any(recording):
         raise MicrophonePermissionError(
-            "La grabación es silencio digital absoluto: el sistema operativo probablemente "
-            "está bloqueando el micrófono.",
+            "The recording is completely silent digital audio: the operating system is probably "
+            "blocking the microphone.",
             microphone_permission_hint(),
         )
     peak = float(np.max(np.abs(recording)))
     n_clipped = int(np.count_nonzero(np.abs(recording) >= cfg.clip_level))
     if n_clipped:
         raise ClippingError(
-            f"Clipping: {n_clipped} muestras saturadas (pico {peak:.3f}).",
-            "Baja --amplitude, el volumen del sistema o la ganancia del micrófono, o aleja "
-            "el equipo de superficies muy cercanas.",
+            f"Clipping: {n_clipped} saturated samples (peak {peak:.3f}).",
+            "Lower --amplitude, system volume, or microphone gain, or move the device "
+            "away from very close surfaces.",
         )
 
 
@@ -202,15 +202,15 @@ class BackgroundProfile:
                 fingerprint = json.loads(str(data["fingerprint"]))
         except (OSError, KeyError, ValueError) as exc:
             raise IncompatibleBackgroundError(
-                f"No se pudo leer el perfil de fondo {path}: {exc}",
-                "Vuelve a ejecutar `sonar calibrate`.",
+                f"Could not read background profile {path}: {exc}",
+                "Run `sonar calibrate` again.",
             ) from exc
         expected = cfg.fingerprint()
         if fingerprint != expected or frame.size != cfg.frame_samples:
             diff = sorted(k for k in expected if fingerprint.get(k) != expected[k])
             raise IncompatibleBackgroundError(
-                f"El perfil de fondo {path} se grabó con otra configuración ({', '.join(diff)}).",
-                "Ejecuta `sonar calibrate` con los mismos parámetros, o usa --no-background.",
+                f"Background profile {path} was recorded with a different configuration ({', '.join(diff)}).",
+                "Run `sonar calibrate` with the same settings, or use --no-background.",
             )
         return cls(frame=frame, fingerprint=fingerprint)
 
@@ -229,18 +229,18 @@ def _weak_signal_error(bp: FloatArray, cfg: SonarConfig, direct_snr_db: float) -
     band = f"{cfg.f_start / 1e3:.1f}–{cfg.f_end / 1e3:.1f} kHz"
     if noise_dbfs < QUIET_NOISE_DBFS and rise_db < 3.0:
         return BandOutOfResponseError(
-            f"El ambiente está en silencio pero no se escucha el chirp en {band} "
-            f"(SNR directo {direct_snr_db:.1f} dB): el parlante o el micrófono no responden "
-            "en esa banda.",
-            "Ejecuta `sonar diagnose` para medir la respuesta y usar la banda recomendada, "
-            "p. ej. `sonar --band audible ping` (8–16 kHz). Verifica también que el volumen "
-            "del sistema no esté en cero.",
+            f"The room is quiet, but the chirp is not heard in {band} "
+            f"(direct-path SNR {direct_snr_db:.1f} dB): the speaker or microphone does not respond "
+            "in this band.",
+            "Run `sonar diagnose` to measure the response and use the recommended band, "
+            "e.g. `sonar --band audible ping` (8–16 kHz). Also check that system volume "
+            "is not zero.",
         )
     return LowSNRError(
-        f"SNR del camino directo demasiado bajo: {direct_snr_db:.1f} dB "
-        f"(mínimo {cfg.min_direct_snr_db:.0f} dB, ruido en banda {noise_dbfs:.0f} dBFS).",
-        "Busca un cuarto más silencioso, sube el volumen del sistema o --amplitude (con "
-        "cuidado), aumenta --pings, o ejecuta `sonar diagnose` para elegir una mejor banda.",
+        f"Direct-path SNR too low: {direct_snr_db:.1f} dB "
+        f"(minimum {cfg.min_direct_snr_db:.0f} dB, in-band noise {noise_dbfs:.0f} dBFS).",
+        "Find a quieter room, carefully raise system volume or --amplitude, increase "
+        "--pings, or run `sonar diagnose` to choose a better band.",
     )
 
 
@@ -270,7 +270,7 @@ def process_recording(
     search_end = min(env.size, pre + int(cfg.latency_margin * fs) + period)
     seg = env[pre:search_end]
     if seg.size == 0:
-        raise AudioIOError("La grabación es más corta que el tren de pings.")
+        raise AudioIOError("The recording is shorter than the ping train.")
     peak = float(seg.max())
     direct_snr_db = 10 * math.log10(max(peak**2, 1e-300) / max(noise_p, 1e-300))
     if direct_snr_db < cfg.min_direct_snr_db:
@@ -296,8 +296,8 @@ def process_recording(
     ]
     if not starts:
         raise AudioIOError(
-            "La latencia del audio superó el margen grabado: no hay pings completos.",
-            "Aumenta latency_margin o usa un dispositivo/host API con menos latencia.",
+            "Audio latency exceeded the recorded margin: no complete pings remain.",
+            "Increase latency_margin or use a device/host API with lower latency.",
         )
     # Frames carry ``slip`` extra samples on each side so they can be re-aligned on
     # their own content (duplex streams drop or repeat whole buffers) before averaging.

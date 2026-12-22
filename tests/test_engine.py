@@ -50,7 +50,7 @@ def test_background_survives_latency_and_volume_change(cfg):
 def test_muted_microphone_raises_permission_error(cfg):
     with pytest.raises(MicrophonePermissionError) as exc:
         make_engine(cfg, scene(muted=True)).measure()
-    assert "Micrófono" in exc.value.hint or "micrófono" in exc.value.hint
+    assert "Microphone" in exc.value.hint or "microphone" in exc.value.hint
 
 
 def test_clipping_is_reported(cfg):

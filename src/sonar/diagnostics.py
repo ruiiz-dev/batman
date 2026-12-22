@@ -115,7 +115,7 @@ def recommend_band(
             start, end = np.ceil(band[0] / 100) * 100, np.floor(band[1] / 100) * 100
             return BandRecommendation(start, end, kind, response.mean_snr(start, end))
     raise BandOutOfResponseError(
-        f"Ninguna banda de ≥{min_bandwidth / 1e3:.0f} kHz supera {min_snr_db:.0f} dB de SNR.",
-        "Sube el volumen del sistema o --amplitude, revisa que el micrófono correcto esté "
-        "seleccionado (`sonar devices`) y repite en un cuarto silencioso.",
+        f"No band of ≥{min_bandwidth / 1e3:.0f} kHz exceeds {min_snr_db:.0f} dB SNR.",
+        "Raise the system volume or --amplitude, check that the correct microphone is "
+        "selected (`sonar devices`), and try again in a quiet room.",
     )
