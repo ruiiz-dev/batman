@@ -14,7 +14,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from sonar.audio import AudioDevice, SoundDeviceAudio
+from sonar.audio import AudioDevice, FakeAudioDevice, SoundDeviceAudio
 from sonar.config import AUDIBLE_BAND, NEAR_ULTRASONIC_BAND, SonarConfig
 from sonar.diagnostics import recommend_band
 from sonar.engine import Measurement, SonarEngine
@@ -25,15 +25,16 @@ from sonar.errors import (
     SonarError,
 )
 from sonar.processing import BackgroundProfile
+from sonar.simulation import Reflector, Scene
 
 DEFAULT_BACKGROUND = Path(".sonar") / "background.npz"
 SAFETY_NOTE = (
-    "Aviso: el casi-ultrasonido a alto volumen molesta a mascotas y puede dañar tweeters. "
-    "Mantén el volumen del sistema moderado."
+    "Warning: near ultrasound at high volume bothers pets and can damage tweeters. "
+    "Keep the system volume moderate."
 )
 
 app = typer.Typer(
-    help="Sonar acústico con el parlante y micrófono del computador.",
+    help="Acoustic sonar using a computer speaker and microphone.",
     no_args_is_help=True,
     pretty_exceptions_enable=False,
     add_completion=False,
@@ -57,7 +58,7 @@ def make_device(cfg: SonarConfig) -> AudioDevice:
 def _fail(exc: SonarError) -> NoReturn:
     err_console.print(f"[bold red]Error:[/] {exc.message}")
     if exc.hint:
-        err_console.print(f"[yellow]Cómo resolverlo:[/] {exc.hint}")
+        err_console.print(f"[yellow]How to fix it:[/] {exc.hint}")
     raise typer.Exit(code=2)
 
 
@@ -84,27 +85,27 @@ def _cfg(ctx: typer.Context) -> SonarConfig:
 @app.callback()
 def main(
     ctx: typer.Context,
-    band: Annotated[Band | None, typer.Option(help="Preset de banda: ultrasonic=18–22 kHz, audible=8–16 kHz.")] = None,
-    f_start: Annotated[float | None, typer.Option(help="Frecuencia inicial del chirp (Hz).")] = None,
-    f_end: Annotated[float | None, typer.Option(help="Frecuencia final del chirp (Hz).")] = None,
-    fs: Annotated[int | None, typer.Option(help="Tasa de muestreo (Hz).")] = None,
-    chirp_ms: Annotated[float | None, typer.Option(help="Duración del chirp (ms).")] = None,
-    window: Annotated[str | None, typer.Option(help="Ventana del chirp: tukey | hann.")] = None,
-    pings: Annotated[int | None, typer.Option(help="Pings a promediar coherentemente.")] = None,
-    amplitude: Annotated[float | None, typer.Option(help="Amplitud digital (0–1).")] = None,
-    max_amplitude: Annotated[float | None, typer.Option(help="Tope de seguridad de amplitud.")] = None,
-    temperature: Annotated[float | None, typer.Option(help="Temperatura del aire (°C).")] = None,
-    sound_speed: Annotated[float | None, typer.Option(help="Fuerza la velocidad del sonido (m/s).")] = None,
-    direct_path: Annotated[float | None, typer.Option(help="Separación parlante–micrófono (m) para corregir el sesgo.")] = None,
-    max_range: Annotated[float | None, typer.Option(help="Distancia máxima a buscar (m).")] = None,
-    min_range: Annotated[float | None, typer.Option(help="Zona ciega cercana (m).")] = None,
-    min_snr: Annotated[float | None, typer.Option(help="SNR mínimo de un eco (dB).")] = None,
-    input_dev: Annotated[str | None, typer.Option("--input", help="Micrófono: índice o parte del nombre.")] = None,
-    output_dev: Annotated[str | None, typer.Option("--output", help="Parlante: índice o parte del nombre.")] = None,
-    host_api: Annotated[str | None, typer.Option(help="Busca --input/--output sólo en esta host API (p. ej. WASAPI).")] = None,
-    exclusive: Annotated[bool, typer.Option(help="WASAPI exclusivo: evita el procesamiento de voz de Windows.")] = False,
-    warmup: Annotated[int | None, typer.Option(help="Pings de calentamiento que no se promedian.")] = None,
-    interval_ms: Annotated[float | None, typer.Option(help="Intervalo entre pings (ms).")] = None,
+    band: Annotated[Band | None, typer.Option(help="Band preset: ultrasonic=18–22 kHz, audible=8–16 kHz.")] = None,
+    f_start: Annotated[float | None, typer.Option(help="Chirp start frequency (Hz).")] = None,
+    f_end: Annotated[float | None, typer.Option(help="Chirp end frequency (Hz).")] = None,
+    fs: Annotated[int | None, typer.Option(help="Sample rate (Hz).")] = None,
+    chirp_ms: Annotated[float | None, typer.Option(help="Chirp duration (ms).")] = None,
+    window: Annotated[str | None, typer.Option(help="Chirp window: tukey | hann.")] = None,
+    pings: Annotated[int | None, typer.Option(help="Pings to average coherently.")] = None,
+    amplitude: Annotated[float | None, typer.Option(help="Digital amplitude (0–1).")] = None,
+    max_amplitude: Annotated[float | None, typer.Option(help="Amplitude safety ceiling.")] = None,
+    temperature: Annotated[float | None, typer.Option(help="Air temperature (°C).")] = None,
+    sound_speed: Annotated[float | None, typer.Option(help="Override the speed of sound (m/s).")] = None,
+    direct_path: Annotated[float | None, typer.Option(help="Speaker–microphone separation (m) for bias correction.")] = None,
+    max_range: Annotated[float | None, typer.Option(help="Maximum search distance (m).")] = None,
+    min_range: Annotated[float | None, typer.Option(help="Near blind zone (m).")] = None,
+    min_snr: Annotated[float | None, typer.Option(help="Minimum echo SNR (dB).")] = None,
+    input_dev: Annotated[str | None, typer.Option("--input", help="Microphone: index or part of its name.")] = None,
+    output_dev: Annotated[str | None, typer.Option("--output", help="Speaker: index or part of its name.")] = None,
+    host_api: Annotated[str | None, typer.Option(help="Search for --input/--output only in this host API (e.g. WASAPI).")] = None,
+    exclusive: Annotated[bool, typer.Option(help="Exclusive WASAPI mode: bypass Windows voice processing.")] = False,
+    warmup: Annotated[int | None, typer.Option(help="Warm-up pings excluded from averaging.")] = None,
+    interval_ms: Annotated[float | None, typer.Option(help="Interval between pings (ms).")] = None,
 ) -> None:
     preset = {Band.ultrasonic: NEAR_ULTRASONIC_BAND, Band.audible: AUDIBLE_BAND}.get(band) if band else None
     with _errors():
@@ -140,40 +141,76 @@ def _load_background(cfg: SonarConfig, path: Path, explicit: bool, disabled: boo
         return None
     if not path.exists():
         if explicit:
-            raise SonarError(f"No existe el perfil de fondo {path}.", "Ejecuta `sonar calibrate` primero.")
-        console.print("[dim]Sin perfil de fondo (ejecuta `sonar calibrate` para quitar el acoplamiento estático).[/]")
+            raise SonarError(f"Background profile {path} does not exist.", "Run `sonar calibrate` first.")
+        console.print("[dim]No background profile (run `sonar calibrate` to remove static coupling).[/]")
         return None
     return BackgroundProfile.load(path, cfg)
 
 
 def _echo_table(m: Measurement) -> Table:
     p = m.profile
-    table = Table(title=f"Ecos (c = {p.cfg.speed_of_sound:.1f} m/s, {p.n_averaged} pings, "
-                        f"resolución {p.cfg.range_resolution * 100:.1f} cm)")
+    table = Table(title=f"Echoes (c = {p.cfg.speed_of_sound:.1f} m/s, {p.n_averaged} pings, "
+                        f"resolution {p.cfg.range_resolution * 100:.1f} cm)")
     table.add_column("#", justify="right")
-    table.add_column("distancia (m)", justify="right")
-    table.add_column("retardo (ms)", justify="right")
+    table.add_column("distance (m)", justify="right")
+    table.add_column("delay (ms)", justify="right")
     table.add_column("SNR (dB)", justify="right")
     for i, e in enumerate(m.echoes, 1):
         table.add_row(str(i), f"{e.distance_m:.3f}", f"{e.delay_s * 1e3:.3f}", f"{e.snr_db:.1f}")
     return table
 
 
-BackgroundOpt = Annotated[Path | None, typer.Option("--background", help=f"Perfil de fondo (por defecto {DEFAULT_BACKGROUND}).")]
-NoBackgroundOpt = Annotated[bool, typer.Option("--no-background", help="No restar el perfil de fondo.")]
+BackgroundOpt = Annotated[Path | None, typer.Option("--background", help=f"Background profile (default: {DEFAULT_BACKGROUND}).")]
+NoBackgroundOpt = Annotated[bool, typer.Option("--no-background", help="Do not subtract the background profile.")]
 
 
 # ----------------------------------------------------------------- commands
 
 
 @app.command()
+def demo(
+    ctx: typer.Context,
+    plot: Annotated[Path | None, typer.Option(help="Save the simulated A-scan as a PNG.")] = None,
+) -> None:
+    """Run a deterministic simulation without microphone or speaker access."""
+    cfg = _cfg(ctx)
+    distance_m = 1.3
+    scene = Scene(reflectors=(Reflector(distance_m, 0.05),), noise_std=1e-3,
+                  speed_of_sound=cfg.speed_of_sound)
+    with _errors():
+        measurement = SonarEngine(
+            FakeAudioDevice(scene=scene, seed=0, max_amplitude=cfg.max_amplitude), cfg
+        ).measure()
+    if not measurement.echoes:
+        raise typer.Exit(code=2)
+    measured_m = measurement.echoes[0].distance_m
+    console.print("[bold]Simulation only[/]: no microphone or speaker was used.")
+    console.print(f"Simulated distance: {distance_m:.4f} m")
+    console.print(f"Measured distance:  {measured_m:.4f} m")
+    console.print(f"Absolute error:     {abs(measured_m - distance_m) * 1e3:.2f} mm")
+    console.print("Ideal scene with low noise: real rooms and hardware will be worse.")
+    if plot:
+        import matplotlib
+
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+
+        from sonar.viz import profile_figure
+
+        fig = profile_figure(measurement.profile, measurement.echoes)
+        fig.savefig(plot, dpi=120)
+        plt.close(fig)
+        console.print(f"Simulated A-scan saved to {plot}")
+
+
+@app.command()
 def devices(ctx: typer.Context) -> None:
-    """Lista dispositivos de entrada/salida y las tasas de muestreo soportadas."""
+    """List input/output devices and supported sample rates."""
     cfg = _cfg(ctx)
     with _errors():
         infos = make_device(cfg).list_devices()
-    table = Table(title="Dispositivos de audio")
-    for col in ("idx", "nombre", "host API", "in", "out", "fs por defecto", "fs soportadas"):
+    table = Table(title="Audio devices")
+    for col in ("idx", "name", "host API", "in", "out", "default fs", "supported fs"):
         table.add_column(col)
     for d in infos:
         mark = (" [green](in)[/]" if d.is_default_input else "") + (" [green](out)[/]" if d.is_default_output else "")
@@ -187,20 +224,20 @@ def devices(ctx: typer.Context) -> None:
 @app.command()
 def diagnose(
     ctx: typer.Context,
-    duration: Annotated[float, typer.Option(help="Duración del barrido (s).")] = 2.0,
-    min_snr: Annotated[float, typer.Option(help="SNR mínimo para considerar usable una frecuencia (dB).")] = 15.0,
-    plot: Annotated[Path | None, typer.Option(help="Guarda la gráfica de respuesta en este archivo.")] = None,
+    duration: Annotated[float, typer.Option(help="Sweep duration (s).")] = 2.0,
+    min_snr: Annotated[float, typer.Option(help="Minimum SNR for a usable frequency (dB).")] = 15.0,
+    plot: Annotated[Path | None, typer.Option(help="Save the response plot to this file.")] = None,
 ) -> None:
-    """Barrido de frecuencias: mide la respuesta real y recomienda la mejor banda."""
+    """Sweep frequencies, measure hardware response, and recommend a band."""
     cfg = _cfg(ctx)
     console.print(f"[dim]{SAFETY_NOTE}[/]")
-    console.print("Midiendo ruido ambiente y luego reproduciendo un barrido… guarda silencio.")
+    console.print("Measuring ambient noise, then playing a sweep… please keep quiet.")
     with _errors():
         response = SonarEngine(make_device(cfg), cfg).diagnose(duration=duration)
 
-    table = Table(title="Respuesta por banda de 1 kHz")
-    table.add_column("banda (kHz)")
-    table.add_column("SNR medio (dB)", justify="right")
+    table = Table(title="Response by 1 kHz band")
+    table.add_column("band (kHz)")
+    table.add_column("mean SNR (dB)", justify="right")
     table.add_column("")
     top = int(response.freqs[-1] // 1000)
     for k in range(1, top):
@@ -213,8 +250,8 @@ def diagnose(
     coverage = response.coverage(cfg.f_start, cfg.f_end, min_snr)
     if coverage < 0.8:
         console.print(
-            f"[yellow]La banda actual {cfg.f_start:.0f}–{cfg.f_end:.0f} Hz sólo es usable en un "
-            f"{coverage:.0%}: está fuera de la respuesta del hardware.[/]"
+            f"[yellow]The current band {cfg.f_start:.0f}–{cfg.f_end:.0f} Hz is usable over only "
+            f"{coverage:.0%} of its range: it is outside the hardware response.[/]"
         )
     recommendation = None
     try:
@@ -224,19 +261,19 @@ def diagnose(
     if recommendation:
         r = recommendation
         console.print(
-            f"[bold green]Banda recomendada:[/] {r.f_start:.0f}–{r.f_end:.0f} Hz ({r.kind}, "
-            f"SNR medio {r.mean_snr_db:.0f} dB, resolución {r.range_resolution(cfg.speed_of_sound) * 100:.1f} cm)"
+            f"[bold green]Recommended band:[/] {r.f_start:.0f}–{r.f_end:.0f} Hz ({r.kind}, "
+            f"mean SNR {r.mean_snr_db:.0f} dB, resolution {r.range_resolution(cfg.speed_of_sound) * 100:.1f} cm)"
         )
-        console.print(f"  Úsala con: [cyan]sonar --f-start {r.f_start:.0f} --f-end {r.f_end:.0f} ping[/]")
+        console.print(f"  Use it with: [cyan]sonar --f-start {r.f_start:.0f} --f-end {r.f_end:.0f} ping[/]")
         if r.kind != "near-ultrasonic":
-            console.print("  [yellow]El hardware no responde bien sobre 17 kHz; la banda será audible.[/]"
-                          "  Fallback directo: [cyan]sonar --band audible ping[/]")
+            console.print("  [yellow]The hardware responds poorly above 17 kHz; the band will be audible.[/]"
+                          "  Direct fallback: [cyan]sonar --band audible ping[/]")
     if plot:
         from sonar.viz import frequency_response_figure
 
         fig = frequency_response_figure(response, min_snr, recommendation, (cfg.f_start, cfg.f_end))
         fig.savefig(plot, dpi=120)
-        console.print(f"Gráfica guardada en {plot}")
+        console.print(f"Plot saved to {plot}")
     if recommendation is None:
         raise typer.Exit(code=2)
 
@@ -244,18 +281,18 @@ def diagnose(
 @app.command()
 def calibrate(
     ctx: typer.Context,
-    output: Annotated[Path, typer.Option("--out", help="Dónde guardar el perfil de fondo.")] = DEFAULT_BACKGROUND,
+    output: Annotated[Path, typer.Option("--out", help="Where to save the background profile.")] = DEFAULT_BACKGROUND,
 ) -> None:
-    """Graba el perfil de fondo (acoplamiento directo + reflexiones estáticas) y lo guarda."""
+    """Record and save background coupling and static reflections."""
     cfg = _cfg(ctx)
     console.print(
-        "Calibrando: deja el equipo en su posición de medida, apuntando a espacio libre "
-        "(sin el objetivo delante) y no te muevas."
+        "Calibrating: keep the device in its measurement position, pointing at open space "
+        "(with no target in front), and do not move."
     )
     with _errors():
         background = SonarEngine(make_device(cfg), cfg).calibrate()
         background.save(output)
-    console.print(f"[green]Perfil de fondo guardado en {output}[/]")
+    console.print(f"[green]Background profile saved to {output}[/]")
 
 
 @app.command()
@@ -263,12 +300,12 @@ def ping(
     ctx: typer.Context,
     background: BackgroundOpt = None,
     no_background: NoBackgroundOpt = False,
-    plot: Annotated[Path | None, typer.Option(help="Guarda el A-scan en este archivo (png/svg/pdf).")] = None,
-    show: Annotated[bool, typer.Option(help="Muestra el A-scan en una ventana.")] = False,
-    as_json: Annotated[bool, typer.Option("--json", help="Salida JSON para scripts.")] = False,
-    save_raw: Annotated[Path | None, typer.Option(help="Guarda la grabación cruda (.npy) para re-analizarla.")] = None,
+    plot: Annotated[Path | None, typer.Option(help="Save the A-scan to this file (png/svg/pdf).")] = None,
+    show: Annotated[bool, typer.Option(help="Show the A-scan in a window.")] = False,
+    as_json: Annotated[bool, typer.Option("--json", help="JSON output for scripts.")] = False,
+    save_raw: Annotated[Path | None, typer.Option(help="Save the raw recording (.npy) for later analysis.")] = None,
 ) -> None:
-    """Una medición: imprime los ecos más fuertes con distancia y SNR."""
+    """Measure once and show the strongest echoes with distance and SNR."""
     cfg = _cfg(ctx)
     with _errors():
         bg = _load_background(cfg, background or DEFAULT_BACKGROUND, background is not None, no_background)
@@ -290,8 +327,8 @@ def ping(
         console.print(_echo_table(m))
     else:
         console.print(
-            f"[yellow]Sin ecos sobre {cfg.min_snr_db:.0f} dB entre {cfg.min_range} y {cfg.max_range} m.[/] "
-            "Acércate a una superficie plana y dura, sube --pings o usa `sonar calibrate`."
+            f"[yellow]No echoes above {cfg.min_snr_db:.0f} dB between {cfg.min_range} and {cfg.max_range} m.[/] "
+            "Move closer to a hard, flat surface, increase --pings, or run `sonar calibrate`."
         )
     if plot or show:
         import matplotlib.pyplot as plt
@@ -301,7 +338,7 @@ def ping(
         fig = profile_figure(m.profile, m.echoes)
         if plot:
             fig.savefig(plot, dpi=120)
-            console.print(f"A-scan guardado en {plot}")
+            console.print(f"A-scan saved to {plot}")
         if show:
             plt.show()
 
@@ -311,9 +348,9 @@ def live(
     ctx: typer.Context,
     background: BackgroundOpt = None,
     no_background: NoBackgroundOpt = False,
-    history: Annotated[int, typer.Option(help="Filas del waterfall.")] = 120,
+    history: Annotated[int, typer.Option(help="Waterfall rows.")] = 120,
 ) -> None:
-    """Perfil de eco en tiempo real (A-scan + waterfall). Cierra la ventana o Ctrl+C para salir."""
+    """Show a live echo profile (A-scan + waterfall). Close the window or press Ctrl+C to exit."""
     import matplotlib.pyplot as plt
 
     from sonar.viz import LiveView
@@ -333,7 +370,7 @@ def live(
                 plt.pause(0.01)
         except KeyboardInterrupt:
             pass
-    console.print("Fin del modo live.")
+    console.print("Live mode ended.")
 
 
 @app.command()
@@ -341,10 +378,10 @@ def sweep(
     ctx: typer.Context,
     background: BackgroundOpt = None,
     no_background: NoBackgroundOpt = False,
-    out: Annotated[Path, typer.Option(help="Archivo del gráfico polar.")] = Path("sweep.png"),
-    show: Annotated[bool, typer.Option(help="Muestra el gráfico al final.")] = False,
+    out: Annotated[Path, typer.Option(help="Polar plot file.")] = Path("sweep.png"),
+    show: Annotated[bool, typer.Option(help="Show the plot at the end.")] = False,
 ) -> None:
-    """Barrido manual: gira el equipo, ingresa el ángulo y mide; al final dibuja un radar polar."""
+    """Turn the device, enter each angle, and measure; then draw a polar radar plot."""
     from sonar.viz import SweepScan, polar_sweep_figure
 
     cfg = _cfg(ctx)
@@ -352,32 +389,32 @@ def sweep(
     with _errors():
         bg = _load_background(cfg, background or DEFAULT_BACKGROUND, background is not None, no_background)
         engine = SonarEngine(make_device(cfg), cfg, bg)
-    console.print("Gira el equipo al ángulo deseado, escribe el ángulo y presiona Enter. Enter vacío termina.")
+    console.print("Turn the device to the desired angle, enter the angle, and press Enter. Press Enter alone to finish.")
     while True:
-        raw = typer.prompt("Ángulo (°)", default="", show_default=False).strip()
+        raw = typer.prompt("Angle (°)", default="", show_default=False).strip()
         if not raw:
             break
         try:
             angle = float(raw.replace(",", "."))
         except ValueError:
-            err_console.print(f"[red]'{raw}' no es un número.[/]")
+            err_console.print(f"[red]'{raw}' is not a number.[/]")
             continue
         try:
             m = engine.measure()
         except (LowSNRError, ClippingError) as exc:
-            err_console.print(f"[yellow]{exc.message}[/] {exc.hint or ''} Repite este ángulo.")
+            err_console.print(f"[yellow]{exc.message}[/] {exc.hint or ''} Repeat this angle.")
             continue
         except SonarError as exc:
             _fail(exc)
         scans.append(SweepScan(angle, m.profile, tuple(m.echoes)))
-        best = f"{m.echoes[0].distance_m:.2f} m ({m.echoes[0].snr_db:.0f} dB)" if m.echoes else "sin ecos"
+        best = f"{m.echoes[0].distance_m:.2f} m ({m.echoes[0].snr_db:.0f} dB)" if m.echoes else "no echoes"
         console.print(f"  {angle:.1f}° → {best}")
     if not scans:
-        console.print("No se midió ningún ángulo.")
+        console.print("No angles were measured.")
         return
     fig = polar_sweep_figure(scans)
     fig.savefig(out, dpi=120)
-    console.print(f"[green]Gráfico polar guardado en {out}[/] ({len(scans)} ángulos)")
+    console.print(f"[green]Polar plot saved to {out}[/] ({len(scans)} angles)")
     if show:
         import matplotlib.pyplot as plt
 

@@ -31,15 +31,15 @@ def plot_ascan(ax: plt.Axes, profile: EchoProfile, echoes: Sequence[Echo]) -> No
     window = profile.in_range()
     d = profile.distances
     ax.plot(d, profile.snr_db, lw=1.0, color="C0")
-    ax.axhline(cfg.min_snr_db, ls="--", lw=0.8, color="0.5", label=f"umbral {cfg.min_snr_db:.0f} dB")
-    ax.axvspan(0, d[window.start], color="0.85", label="zona ciega")
+    ax.axhline(cfg.min_snr_db, ls="--", lw=0.8, color="0.5", label=f"threshold {cfg.min_snr_db:.0f} dB")
+    ax.axvspan(0, d[window.start], color="0.85", label="blind zone")
     for e in echoes:
         ax.plot(e.distance_m, e.snr_db, "v", color="C3")
         ax.annotate(f"{e.distance_m:.2f} m", (e.distance_m, e.snr_db), xytext=(4, 4),
                     textcoords="offset points", fontsize=8, color="C3")
     ax.set_xlim(0, cfg.max_range)
     ax.set_ylim(*_DB_RANGE)
-    ax.set_xlabel("distancia (m)")
+    ax.set_xlabel("distance (m)")
     ax.set_ylabel("SNR (dB)")
     ax.grid(alpha=0.3)
     ax.legend(loc="upper right", fontsize=8)
@@ -48,10 +48,10 @@ def plot_ascan(ax: plt.Axes, profile: EchoProfile, echoes: Sequence[Echo]) -> No
 def profile_figure(profile: EchoProfile, echoes: Sequence[Echo]) -> Figure:
     fig, ax = plt.subplots(figsize=(9, 4), layout="constrained")
     plot_ascan(ax, profile, echoes)
-    bg = "con" if profile.background_subtracted else "sin"
+    bg = "with" if profile.background_subtracted else "without"
     ax.set_title(
-        f"A-scan · {profile.n_averaged} pings promediados · {bg} sustracción de fondo · "
-        f"SNR directo {profile.direct_snr_db:.0f} dB"
+        f"A-scan · {profile.n_averaged} averaged pings · {bg} background subtraction · "
+        f"direct-path SNR {profile.direct_snr_db:.0f} dB"
     )
     return fig
 
@@ -78,8 +78,8 @@ class LiveView:
             self.waterfall, aspect="auto", origin="upper", cmap="magma",
             extent=(0, cfg.max_range, history, 0), vmin=_DB_RANGE[0], vmax=_DB_RANGE[1],
         )
-        self.ax_fall.set_xlabel("distancia (m)")
-        self.ax_fall.set_ylabel("pings atrás")
+        self.ax_fall.set_xlabel("distance (m)")
+        self.ax_fall.set_ylabel("previous pings")
         self.fig.colorbar(self.image, ax=self.ax_fall, label="SNR (dB)")
 
     @property
@@ -94,7 +94,7 @@ class LiveView:
         self.waterfall[0] = row
         self.image.set_data(self.waterfall)
         best = ", ".join(f"{e.distance_m:.2f} m ({e.snr_db:.0f} dB)" for e in echoes[:3]) or "—"
-        self.ax_scan.set_title(f"Ecos: {best}")
+        self.ax_scan.set_title(f"Echoes: {best}")
         self.fig.canvas.draw_idle()
 
     def show_status(self, text: str) -> None:
@@ -110,14 +110,14 @@ def frequency_response_figure(
 ) -> Figure:
     fig, ax = plt.subplots(figsize=(9, 4), layout="constrained")
     ax.plot(response.freqs / 1e3, response.snr_db, lw=1.0)
-    ax.axhline(min_snr_db, ls="--", color="0.5", lw=0.8, label=f"mínimo {min_snr_db:.0f} dB")
-    ax.axvspan(current_band[0] / 1e3, current_band[1] / 1e3, color="C1", alpha=0.15, label="banda actual")
+    ax.axhline(min_snr_db, ls="--", color="0.5", lw=0.8, label=f"minimum {min_snr_db:.0f} dB")
+    ax.axvspan(current_band[0] / 1e3, current_band[1] / 1e3, color="C1", alpha=0.15, label="current band")
     if recommendation:
         ax.axvspan(recommendation.f_start / 1e3, recommendation.f_end / 1e3, color="C2",
-                   alpha=0.25, label=f"recomendada ({recommendation.kind})")
-    ax.set_xlabel("frecuencia (kHz)")
-    ax.set_ylabel("SNR barrido / ruido (dB)")
-    ax.set_title("Respuesta parlante → micrófono")
+                   alpha=0.25, label=f"recommended ({recommendation.kind})")
+    ax.set_xlabel("frequency (kHz)")
+    ax.set_ylabel("sweep / noise SNR (dB)")
+    ax.set_title("Speaker → microphone response")
     ax.grid(alpha=0.3)
     ax.legend(fontsize=8)
     return fig
@@ -140,7 +140,7 @@ def _angle_edges(angles: np.ndarray) -> np.ndarray:
 def polar_sweep_figure(scans: Sequence[SweepScan]) -> Figure:
     """Radar-style plot: angle × range coloured by SNR, strongest echo per angle marked."""
     if not scans:
-        raise ValueError("Se necesita al menos un ángulo para el gráfico polar.")
+        raise ValueError("At least one angle is needed for the polar plot.")
     scans = sorted(scans, key=lambda s: s.angle_deg)
     cfg = scans[0].profile.cfg
     grid = _range_grid(cfg, 300)
@@ -159,6 +159,6 @@ def polar_sweep_figure(scans: Sequence[SweepScan]) -> Figure:
             e = s.echoes[0]
             ax.plot(np.deg2rad(s.angle_deg), e.distance_m, "o", color="C3", ms=5)
     ax.set_rmax(cfg.max_range)
-    ax.set_title("Barrido sonar (ángulo vs. distancia)")
+    ax.set_title("Sonar sweep (angle vs. distance)")
     fig.colorbar(mesh, ax=ax, label="SNR (dB)", shrink=0.7)
     return fig

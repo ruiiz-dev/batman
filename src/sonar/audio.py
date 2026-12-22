@@ -62,8 +62,8 @@ def _guard_amplitude(signal: FloatArray, max_amplitude: float) -> None:
     peak = float(np.max(np.abs(signal))) if signal.size else 0.0
     if peak > max_amplitude + 1e-9:
         raise ConfigError(
-            f"Se bloqueó la reproducción: pico {peak:.3f} > tope de seguridad {max_amplitude:.3f}.",
-            "Baja --amplitude o sube --max-amplitude de forma consciente.",
+            f"Playback blocked: peak {peak:.3f} > safety ceiling {max_amplitude:.3f}.",
+            "Lower --amplitude or raise --max-amplitude only if you understand the risk.",
         )
 
 
@@ -96,8 +96,8 @@ class SoundDeviceAudio:
                 import sounddevice
             except OSError as exc:  # PortAudio shared library missing.
                 raise AudioIOError(
-                    f"No se pudo cargar PortAudio: {exc}",
-                    "En Linux instala `libportaudio2` (apt) o `portaudio` (dnf/pacman).",
+                    f"Could not load PortAudio: {exc}",
+                    "On Linux, install `libportaudio2` (apt) or `portaudio` (dnf/pacman).",
                 ) from exc
             self._sd_module = sounddevice
         return self._sd_module
@@ -108,7 +108,7 @@ class SoundDeviceAudio:
 
     def _resolve(self, device: int | str | None, kind: str) -> int:
         sd = self._sd
-        label = "entrada" if kind == "input" else "salida"
+        label = "input" if kind == "input" else "output"
         flag = "--input" if kind == "input" else "--output"
         if isinstance(device, str) and self._host_api:
             # Indices shift when devices come and go; name + host API is stable.
@@ -122,19 +122,19 @@ class SoundDeviceAudio:
                 and d[channels] > 0
             ]
             if len(matches) != 1:
-                found = "ninguno" if not matches else f"varios: {matches}"
+                found = "none" if not matches else f"multiple matches: {matches}"
                 raise DeviceNotFoundError(
-                    f"Dispositivo de {label} {device!r} en host API {self._host_api!r}: {found}.",
-                    f"Ejecuta `sonar devices` y usa un nombre más específico con {flag}.",
+                    f"{label.capitalize()} device {device!r} in host API {self._host_api!r}: {found}.",
+                    f"Run `sonar devices` and use a more specific name with {flag}.",
                 )
             return matches[0]
         try:
             info: Any = sd.query_devices(device, kind=kind)
         except (ValueError, sd.PortAudioError) as exc:
             raise DeviceNotFoundError(
-                f"Dispositivo de {label} {device!r} no encontrado: {exc}",
-                f"Ejecuta `sonar devices` y usa el índice o parte del nombre con {flag} "
-                "(combínalo con --host-api si el nombre se repite).",
+                f"{label.capitalize()} device {device!r} not found: {exc}",
+                f"Run `sonar devices` and use the index or part of the name with {flag} "
+                "(add --host-api if the name occurs more than once).",
             ) from exc
         return int(info["index"])
 
@@ -143,8 +143,8 @@ class SoundDeviceAudio:
             return None
         if "wasapi" not in self._hostapi_name(index).lower():
             raise ConfigError(
-                "El modo exclusivo sólo existe en dispositivos WASAPI (Windows).",
-                "Usa --host-api WASAPI o quita --exclusive.",
+                "Exclusive mode is available only for WASAPI devices (Windows).",
+                "Use --host-api WASAPI or remove --exclusive.",
             )
         return self._sd.WasapiSettings(exclusive=True)
 
@@ -156,21 +156,21 @@ class SoundDeviceAudio:
         lower = msg.lower()
         if "sample rate" in lower or "-9997" in msg:
             return UnsupportedSampleRateError(
-                f"El dispositivo no soporta fs={fs} Hz ({msg}).",
-                "Revisa `sonar devices` y usa --fs con una tasa soportada (48000 es la más común).",
+                f"The device does not support fs={fs} Hz ({msg}).",
+                "Check `sonar devices` and set --fs to a supported rate (48000 is most common).",
             )
         if "invalid device" in lower or "-9996" in msg or "-9998" in msg:
-            return DeviceNotFoundError(f"Dispositivo inválido ({msg}).", "Ejecuta `sonar devices`.")
+            return DeviceNotFoundError(f"Invalid device ({msg}).", "Run `sonar devices`.")
         if "unanticipated host error" in lower or "-9999" in msg:
             return MicrophonePermissionError(
-                f"El sistema rechazó abrir el audio ({msg}).", microphone_permission_hint()
+                f"The system refused to open the audio device ({msg}).", microphone_permission_hint()
             )
         if "unavailable" in lower or "busy" in lower or "-9985" in msg:
             return AudioIOError(
-                f"El dispositivo está ocupado ({msg}).",
-                "Cierra otras apps que usen el micrófono/parlante (Zoom, Discord, navegador).",
+                f"The device is busy ({msg}).",
+                "Close other apps using the microphone or speaker (Zoom, Discord, browser).",
             )
-        return AudioIOError(f"Error de audio: {msg}")
+        return AudioIOError(f"Audio error: {msg}")
 
     # ------------------------------------------------------------------- port
     def check_settings(self, fs: int) -> None:
@@ -282,8 +282,8 @@ class FakeAudioDevice:
     def check_settings(self, fs: int) -> None:
         if fs not in self.supported_samplerates:
             raise UnsupportedSampleRateError(
-                f"El dispositivo no soporta fs={fs} Hz.",
-                f"Tasas soportadas: {', '.join(map(str, self.supported_samplerates))}.",
+                f"The device does not support fs={fs} Hz.",
+                f"Supported rates: {', '.join(map(str, self.supported_samplerates))}.",
             )
 
     def playrec(self, signal: FloatArray, fs: int) -> FloatArray:

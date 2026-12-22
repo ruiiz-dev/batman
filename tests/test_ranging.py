@@ -33,10 +33,39 @@ def test_single_echo_within_2cm(cfg, distance, latency):
     seed=st.integers(0, 2**16),
 )
 def test_random_latency_never_biases_distance(cfg, distance, gain, latency, seed):
-    """The direct path is the time reference, so the unknown latency cancels out."""
+    """An empty-scene background removes direct-path sidelobes that mask weak nearby echoes."""
+    background = make_engine(cfg, scene(latency_s=latency, noise_std=2e-3), seed=seed + 99).calibrate()
+    m = make_engine(
+        cfg, scene(Reflector(distance, gain), latency_s=latency, noise_std=2e-3), seed, background=background
+    ).measure()
+    strongest = m.echoes[0]
+    assert abs(strongest.distance_m - distance) < TOLERANCE_M
+
+
+@settings(max_examples=30, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture])
+@given(
+    distance=st.floats(0.6, 4.5),
+    gain=st.floats(0.03, 0.2),
+    latency=st.floats(0.0, 0.4),
+    seed=st.integers(0, 2**16),
+)
+def test_random_latency_without_background(cfg, distance, gain, latency, seed):
     m = make_engine(cfg, scene(Reflector(distance, gain), latency_s=latency, noise_std=2e-3), seed).measure()
     strongest = m.echoes[0]
     assert abs(strongest.distance_m - distance) < TOLERANCE_M
+
+
+def test_background_recovers_weak_echo_near_direct_path(cfg):
+    distance = 0.3046875
+    target = scene(Reflector(distance, 0.0234375), latency_s=0.0, noise_std=2e-3)
+    background = make_engine(cfg, scene(latency_s=0.0, noise_std=2e-3), seed=99).calibrate()
+
+    calibrated = make_engine(cfg, target, seed=0, background=background).measure()
+    assert abs(calibrated.echoes[0].distance_m - distance) < TOLERANCE_M
+
+    uncalibrated = make_engine(cfg, target, seed=0).measure()
+    # Known limitation: direct-path sidelobes mask this echo without calibration.
+    assert not any(abs(e.distance_m - distance) < TOLERANCE_M for e in uncalibrated.echoes)
 
 
 def test_multiple_echoes_are_all_resolved(cfg):
