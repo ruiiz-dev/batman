@@ -1,4 +1,5 @@
 import json
+import sys
 
 import pytest
 from rich.console import Console
@@ -33,6 +34,21 @@ def test_devices(fake):
     result = runner.invoke(cli.app, ["devices"])
     assert result.exit_code == 0, result.output
     assert "Fake Microphone" in result.output
+
+
+def test_demo_is_hardware_free(tmp_path, monkeypatch):
+    monkeypatch.delitem(sys.modules, "sounddevice", raising=False)
+    monkeypatch.setattr(cli, "make_device", lambda cfg: pytest.fail("real audio factory used"))
+    plot = tmp_path / "demo.png"
+    result = runner.invoke(cli.app, ["demo", "--plot", str(plot)])
+    assert result.exit_code == 0, result.output
+    assert "Simulation only" in result.output
+    assert "Simulated distance:" in result.output
+    assert "Measured distance:" in result.output
+    assert "Absolute error:     0.05 mm" in result.output
+    assert "Ideal scene with low noise: real rooms and hardware will be worse." in result.output
+    assert plot.is_file()
+    assert "sounddevice" not in sys.modules
 
 
 def test_ping_json(fake, tmp_path, monkeypatch):

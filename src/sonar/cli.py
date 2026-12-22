@@ -14,7 +14,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from sonar.audio import AudioDevice, SoundDeviceAudio
+from sonar.audio import AudioDevice, FakeAudioDevice, SoundDeviceAudio
 from sonar.config import AUDIBLE_BAND, NEAR_ULTRASONIC_BAND, SonarConfig
 from sonar.diagnostics import recommend_band
 from sonar.engine import Measurement, SonarEngine
@@ -25,6 +25,7 @@ from sonar.errors import (
     SonarError,
 )
 from sonar.processing import BackgroundProfile
+from sonar.simulation import Reflector, Scene
 
 DEFAULT_BACKGROUND = Path(".sonar") / "background.npz"
 SAFETY_NOTE = (
@@ -164,6 +165,42 @@ NoBackgroundOpt = Annotated[bool, typer.Option("--no-background", help="No resta
 
 
 # ----------------------------------------------------------------- commands
+
+
+@app.command()
+def demo(
+    ctx: typer.Context,
+    plot: Annotated[Path | None, typer.Option(help="Save the simulated A-scan as a PNG.")] = None,
+) -> None:
+    """Run a deterministic simulation without microphone or speaker access."""
+    cfg = _cfg(ctx)
+    distance_m = 1.3
+    scene = Scene(reflectors=(Reflector(distance_m, 0.05),), noise_std=1e-3,
+                  speed_of_sound=cfg.speed_of_sound)
+    with _errors():
+        measurement = SonarEngine(
+            FakeAudioDevice(scene=scene, seed=0, max_amplitude=cfg.max_amplitude), cfg
+        ).measure()
+    if not measurement.echoes:
+        raise typer.Exit(code=2)
+    measured_m = measurement.echoes[0].distance_m
+    console.print("[bold]Simulation only[/]: no microphone or speaker was used.")
+    console.print(f"Simulated distance: {distance_m:.4f} m")
+    console.print(f"Measured distance:  {measured_m:.4f} m")
+    console.print(f"Absolute error:     {abs(measured_m - distance_m) * 1e3:.2f} mm")
+    console.print("Ideal scene with low noise: real rooms and hardware will be worse.")
+    if plot:
+        import matplotlib
+
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+
+        from sonar.viz import profile_figure
+
+        fig = profile_figure(measurement.profile, measurement.echoes)
+        fig.savefig(plot, dpi=120)
+        plt.close(fig)
+        console.print(f"Simulated A-scan saved to {plot}")
 
 
 @app.command()

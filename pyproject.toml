@@ -1,8 +1,10 @@
 [project]
 name = "sonar"
 version = "0.1.0"
-description = "PoC de sonar acústico con el parlante y micrófono del computador (filtro adaptado sobre chirp casi ultrasónico)."
+description = "Acoustic sonar proof of concept using a computer speaker and microphone."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = [
     "numpy>=1.26",
