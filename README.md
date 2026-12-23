@@ -70,6 +70,10 @@ uv run pytest
 
 The tests run without audio hardware. They cover the simulation, measurement pipeline, diagnostics, CLI, and plots. See [CONTRIBUTING.md](CONTRIBUTING.md) for issue reporting and [SECURITY.md](SECURITY.md) for private vulnerability reports.
 
+## Contact
+
+Esteban Jimenez Ruiz: [contacto@estebanjimenezruiz.com](mailto:contacto@estebanjimenezruiz.com). For bugs and questions about the code, please open an issue so others can find the answer.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

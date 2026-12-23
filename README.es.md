@@ -222,3 +222,7 @@ El dominio (`signal`, `processing`, `detection`, `diagnostics`) no hace I/O de a
 - Los ecos débiles cerca del camino directo (aproximadamente a menos de 0.6 m) pueden quedar ocultos y producir una distancia falsa si no se ejecutó antes `sonar calibrate`.
 - La sustracción de fondo asume escena estática: mover el equipo o cambios de temperatura grandes
   dejan residuos; recalibra.
+
+## Contacto
+
+Esteban Jimenez Ruiz: [contacto@estebanjimenezruiz.com](mailto:contacto@estebanjimenezruiz.com). Para errores o preguntas sobre el código, abre un issue: así la respuesta le sirve a otros.
